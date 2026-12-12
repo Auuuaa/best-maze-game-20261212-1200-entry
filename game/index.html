@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LUMENFALL — The Lantern Keeper's Maze</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #060a14;
+    font-family: Georgia, "Times New Roman", serif;
+    overflow: hidden;
+  }
+  #stage {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background:
+      radial-gradient(900px 520px at 50% 38%, #12233d 0%, #060a14 68%);
+  }
+  canvas#game {
+    width: min(100vw, calc(100vh * 1.6));
+    height: auto;
+    aspect-ratio: 8 / 5;
+    display: block;
+    border-radius: 10px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(140, 190, 220, 0.18);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="800" aria-label="LUMENFALL maze game"></canvas>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
