@@ -4,6 +4,7 @@
 // steps and collecting gems exactly as a human run would, then freezes.
 
 import { findPathBfs } from './pathfinding.js';
+import { spawnBurst } from './particles.js';
 import { buildDepth, isPassable, revealFogAround, showMessage, snapCameraToPlayer, updateExitDistance } from './world.js';
 
 export function applyShotMode(state, shot, actions) {
@@ -109,9 +110,32 @@ function placeSentryNearPlayer(state, index, minDist, maxDist, mode) {
   return sentry;
 }
 
+// Park a warp gate a few explored tiles from the keeper so the new portal
+// mechanic is unmistakable in the frozen frame.
+function placeWarpGateNearPlayer(state) {
+  const p = state.player;
+  let best = null;
+  for (let y = 1; y < state.height - 1; y++) {
+    for (let x = 1; x < state.width - 1; x++) {
+      if (!isPassable(state, x, y, false)) continue;
+      if (x === state.exit.x && y === state.exit.y) continue;
+      const d = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y);
+      if (d < 3.1 || d > 5.2) continue;
+      if (!state.explored[y * state.width + x]) continue;
+      if (!best || d < best.d) best = { x, y, d };
+    }
+  }
+  if (best && state.warpGates.length) {
+    state.warpGates[0].x = best.x;
+    state.warpGates[0].y = best.y;
+    revealFogAround(state, best.x, best.y, 3);
+  }
+}
+
 function finishShot(state, message) {
   state.mode = 'playing';
   state.tutorialUntil = 0;
+  state.depthBannerUntil = 0;
   snapCameraToPlayer(state);
   updateExitDistance(state);
   if (message) showMessage(state, message, 999);
@@ -160,7 +184,14 @@ function setupCoverShot(state, actions) {
   // A breadcrumb mark on the path behind, proof of the tool in use.
   const trailTile = state.player.trail[Math.max(0, state.player.trail.length - 9)];
   if (trailTile) state.tools.marks.push({ x: Math.floor(trailTile.x), y: Math.floor(trailTile.y) });
-  finishShot(state, 'Amber door open — the EXIT portal glows ahead!');
+  // v2 in frame: warp gate nearby, a live gem combo, a fresh medal toast.
+  placeWarpGateNearPlayer(state);
+  state.combo = { count: 4, timer: 4.3, best: 4 };
+  state.medals = ['first-light', 'gem-chain'];
+  state.medalToast = { icon: '◆', label: 'Gem Chain ×3', until: state.animT + 999 };
+  state.warpsUsed = 1;
+  spawnBurst(state, state.player.x, state.player.y - 0.4, '#ffd166', 26, 2.6);
+  finishShot(state, 'Amber door open — warp gate humming, EXIT portal ahead!');
 }
 
 function setupDeepShot(state, actions) {
@@ -192,7 +223,14 @@ function setupDeepShot(state, actions) {
   const b = placeSentryNearPlayer(state, 1, 5.5, 8.5, 'chase');
   if (a) a.stun = 3.4;
   if (b) b.stun = 3.4;
-  finishShot(state, 'Frost bell! Every wraith frozen — run for the Rose key!');
+  // Mid-eclipse drama: lamps out, moon up, gems paying double.
+  placeWarpGateNearPlayer(state);
+  state.eclipse = { phase: 'eclipse', timer: 6.4, survived: 2 };
+  state.combo = { count: 3, timer: 3.8, best: 5 };
+  state.medals = ['first-light', 'gem-chain', 'warp-walker', 'eclipse'];
+  state.medalToast = { icon: '◎', label: 'Warp Walker', until: state.animT + 999 };
+  state.warpsUsed = 4;
+  finishShot(state, '☾ LANTERN ECLIPSE — frost bell rung, gems pay DOUBLE!');
 }
 
 function setupWinShot(state, actions) {
@@ -217,7 +255,14 @@ function setupWinShot(state, actions) {
     door.openAnim = 1;
   }
   for (const key of state.keys) key.taken = true;
-  state.clearStats = { depth: 5, stars: 3, time: state.time, par: state.par, bonus: 900 };
+  state.combo = { count: 0, timer: 0, best: 5 };
+  state.warpsUsed = 7;
+  state.eclipse = { phase: 'calm', timer: 30, survived: 4 };
+  state.medals = ['first-light', 'gem-chain', 'warp-walker', 'eclipse', 'archivist', 'untouchable'];
+  state.clearStats = {
+    depth: 5, stars: 3, time: state.time, par: state.par, bonus: 900,
+    medals: [...state.medals], comboBest: 5, warpsUsed: 7, eclipsesSurvived: 4,
+  };
   state.mode = 'victory';
   state.tutorialUntil = 0;
   snapCameraToPlayer(state);

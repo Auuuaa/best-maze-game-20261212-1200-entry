@@ -3,7 +3,7 @@
 // ends hold star-gems, and where the Wraith Sentries begin their patrols.
 // Placement is always proven solvable with BFS before the depth starts.
 
-import { DEPTHS, DIFFICULTIES, FINAL_DEPTH, KEY_COLORS } from './config.js';
+import { DEPTHS, DIFFICULTIES, ECLIPSE, FINAL_DEPTH, KEY_COLORS, MEDALS, WARP } from './config.js';
 import { FLOOR, generateBraidedMaze, listDeadEnds, listFloorTiles } from './maze-generator.js';
 import { bfsDistances, farthestTile, findPathBfs, tileIndex } from './pathfinding.js';
 import { makeRng, shuffleInPlace } from './rng.js';
@@ -33,7 +33,11 @@ export function createRunState(seed, difficultyKey) {
     grid: null, width: 0, height: 0,
     start: { x: 1, y: 1 },
     exit: { x: 1, y: 1 },
-    doors: [], keys: [], gems: [], sentries: [],
+    doors: [], keys: [], gems: [], sentries: [], warpGates: [],
+    warpCooldown: 0, warpsUsed: 0,
+    eclipse: { phase: 'calm', timer: ECLIPSE.firstAt, survived: 0 },
+    combo: { count: 0, timer: 0, best: 0 },
+    medals: [], medalToast: null, depthBannerUntil: 0, catchesAtDepthStart: 0,
     keysHeld: {},
     explored: new Uint8Array(0),
     seenExit: false,
@@ -115,8 +119,13 @@ export function buildDepth(state, depth) {
   state.solutionPath = solution;
   state.par = Math.max(30, Math.round(solution.length * 0.58));
 
+  state.warpCooldown = 0;
+  state.eclipse = { phase: 'calm', timer: ECLIPSE.firstAt, survived: state.eclipse ? state.eclipse.survived : 0 };
+  state.combo = { count: 0, timer: 0, best: state.combo ? state.combo.best : 0 };
+  state.catchesAtDepthStart = state.catches;
   placeDoorsAndKeys(state, spec, solution, rng);
   placeGems(state, spec, rng);
+  placeWarpGates(state, rng);
   placeSentries(state, spec, rng);
   revealFogAround(state, 1, 1, 5);
   updateExitDistance(state);
@@ -297,9 +306,74 @@ function placeSentries(state, spec, rng) {
     state.sentries.push({
       x: t.x + 0.5, y: t.y + 0.5, homeX: t.x, homeY: t.y,
       path: [], pathAt: 0, repathIn: rng() * 0.5, mode: 'patrol',
-      stun: 0, alarmCooldown: 0, phase: rng() * Math.PI * 2, face: 1,
+      stun: 0, alarmCooldown: 0, phase: rng() * Math.PI * 2, face: 1, boss: false,
     });
   }
+  // Depth 5 is guarded by THE ARCHIVIST: a crowned boss wraith, larger,
+  // faster and keener than any sentry, who haunts the EXIT portal itself.
+  if (state.depth >= FINAL_DEPTH && state.sentries.length) {
+    const boss = state.sentries[0];
+    const guard = listFloorTiles(state.grid, state.width, state.height)
+      .filter((t) => Math.abs(t.x - state.exit.x) + Math.abs(t.y - state.exit.y) >= 3
+        && Math.abs(t.x - state.exit.x) + Math.abs(t.y - state.exit.y) <= 7
+        && !doorAt(state, t.x, t.y))
+      .sort((p, q) => (Math.abs(p.x - state.exit.x) + Math.abs(p.y - state.exit.y))
+        - (Math.abs(q.x - state.exit.x) + Math.abs(q.y - state.exit.y)))[0];
+    if (guard) {
+      boss.x = guard.x + 0.5;
+      boss.y = guard.y + 0.5;
+      boss.homeX = guard.x;
+      boss.homeY = guard.y;
+    }
+    boss.boss = true;
+    boss.name = 'THE ARCHIVIST';
+  }
+}
+
+// Warp gates: linked portal pairs (cyan ↔ violet) set far apart on open
+// floor. Stepping into one folds the archive and drops the keeper at its
+// twin — a shortcut, an escape hatch, and a risk when a wraith is waiting.
+function placeWarpGates(state, rng) {
+  state.warpGates = [];
+  const pairs = WARP.pairsByDepth[Math.min(state.depth, FINAL_DEPTH) - 1] || 1;
+  const reserved = new Set([
+    ...state.keys.map((k) => `${k.x},${k.y}`),
+    ...state.doors.map((d) => `${d.x},${d.y}`),
+    ...state.gems.map((g) => `${g.x},${g.y}`),
+    `${state.exit.x},${state.exit.y}`, '1,1', '2,1', '1,2',
+  ]);
+  const dist = bfsDistances(state.width, state.height, 1, 1, (x, y) => isFloorTile(state, x, y));
+  const spots = shuffleInPlace(rng, listFloorTiles(state.grid, state.width, state.height)
+    .filter((t) => !reserved.has(`${t.x},${t.y}`) && dist[tileIndex(state.width, t.x, t.y)] > 12));
+  for (let pair = 0; pair < pairs; pair++) {
+    const a = spots.find((t) => !state.warpGates.some((g) => Math.abs(g.x - t.x) + Math.abs(g.y - t.y) < 8));
+    if (!a) break;
+    // The twin sits as far across the maze as we can put it.
+    const b = spots
+      .filter((t) => t !== a && !state.warpGates.some((g) => g.x === t.x && g.y === t.y))
+      .sort((p, q) => (Math.abs(q.x - a.x) + Math.abs(q.y - a.y)) - (Math.abs(p.x - a.x) + Math.abs(p.y - a.y)))[0];
+    if (!b) break;
+    state.warpGates.push(
+      { x: a.x, y: a.y, pair, hue: 'cyan', phase: rng() * Math.PI * 2 },
+      { x: b.x, y: b.y, pair, hue: 'violet', phase: rng() * Math.PI * 2 },
+    );
+  }
+}
+
+// Medals: small permanent honours for the run, toasted on screen the moment
+// they are earned and listed on the victory card.
+export function unlockMedal(state, id) {
+  if (state.medals.includes(id)) return false;
+  const spec = MEDALS.find((m) => m.id === id);
+  if (!spec) return false;
+  state.medals.push(id);
+  state.medalToast = { icon: spec.icon, label: spec.label, until: state.animT + 3.4 };
+  state.score += Math.round(250 * state.diff.scoreMul);
+  return true;
+}
+
+export function eclipseActive(state) {
+  return state.eclipse && state.eclipse.phase === 'eclipse';
 }
 
 // Fog of war: the lantern reveals a soft disc; the flare reveals far more.

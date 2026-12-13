@@ -141,6 +141,30 @@ export function playGameOver() {
   [440, 349, 262, 196].forEach((f, i) => tone(f, 0.5, 'triangle', 0.12, null, i * 0.2));
 }
 
+export function playWarp() {
+  tone(392, 0.42, 'sine', 0.14, 1568);
+  tone(1568, 0.3, 'triangle', 0.08, 784, 0.18);
+  noiseBurst(0.32, 0.07, 3200);
+}
+
+export function playEclipseWarn() {
+  tone(220, 0.7, 'triangle', 0.12, 196);
+  tone(233, 0.7, 'triangle', 0.1, 208, 0.12);
+}
+
+export function playEclipseEnd() {
+  [392, 523, 659].forEach((f, i) => tone(f, 0.36, 'sine', 0.11, null, i * 0.1));
+}
+
+export function playMedal() {
+  [1047, 1319, 1568].forEach((f, i) => tone(f, 0.3, 'triangle', 0.12, null, i * 0.08));
+}
+
+export function playBossAlarm() {
+  tone(147, 0.55, 'sawtooth', 0.11, 110);
+  tone(155, 0.55, 'sawtooth', 0.09, 116, 0.14);
+}
+
 // A slow drip-and-hum ambience while playing; called every frame, self-paced.
 export function updateAmbience(dt, active) {
   if (!ctx || muted || !active) return;

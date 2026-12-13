@@ -3,10 +3,10 @@
 // catching the keeper costs a heart, fifteen seconds and the walk back from
 // the last checkpoint. A wrong turn should cost something; this is the bill.
 
-import { playAlarm, playCatch } from './audio.js';
+import { playAlarm, playBossAlarm, playCatch } from './audio.js';
 import { findPathBfs } from './pathfinding.js';
 import { spawnBurst, spawnFloater } from './particles.js';
-import { isPassable, showMessage } from './world.js';
+import { eclipseActive, isPassable, showMessage } from './world.js';
 
 const PATROL_SPEED = 2.35;
 const CHASE_SPEED = 3.45;
@@ -20,11 +20,19 @@ export function updateSentries(state, dt, actions) {
       continue;
     }
     const distToPlayer = Math.hypot(s.x - state.player.x, s.y - state.player.y);
-    const chasing = distToPlayer < SENSE_TILES && state.player.invuln <= 0;
+    // The Archivist smells lantern-light from farther off, and every wraith
+    // hunts keener while a Lantern Eclipse swallows the light.
+    const sense = (s.boss ? SENSE_TILES + 3.5 : SENSE_TILES) + (eclipseActive(state) ? 2.5 : 0);
+    const chasing = distToPlayer < sense && state.player.invuln <= 0;
     if (chasing && s.mode !== 'chase' && s.alarmCooldown <= 0) {
       s.alarmCooldown = 3.5;
-      showMessage(state, 'A Wraith Sentry has your scent — run, dash, or ring the bell!', 2.2);
-      playAlarm();
+      if (s.boss) {
+        showMessage(state, 'THE ARCHIVIST has your scent — flare it, freeze it, or RUN!', 2.6);
+        playBossAlarm();
+      } else {
+        showMessage(state, 'A Wraith Sentry has your scent — run, dash, or ring the bell!', 2.2);
+        playAlarm();
+      }
     }
     s.mode = chasing ? 'chase' : 'patrol';
     s.repathIn -= dt;
@@ -33,7 +41,7 @@ export function updateSentries(state, dt, actions) {
       planSentryPath(state, s, chasing);
     }
     followSentryPath(state, s, dt, chasing);
-    if (distToPlayer < 0.52 && state.player.invuln <= 0) {
+    if (distToPlayer < (s.boss ? 0.66 : 0.52) && state.player.invuln <= 0) {
       catchPlayer(state, s, actions);
     }
   }
@@ -71,7 +79,8 @@ function followSentryPath(state, s, dt, chasing) {
   const dx = tx - s.x;
   const dy = ty - s.y;
   const dist = Math.hypot(dx, dy);
-  const speed = (chasing ? CHASE_SPEED : PATROL_SPEED) * state.diff.sentrySpeed;
+  const speed = (chasing ? CHASE_SPEED : PATROL_SPEED) * state.diff.sentrySpeed
+    * (s.boss ? 1.18 : 1) * (eclipseActive(state) ? 1.22 : 1);
   if (dist < 0.08) {
     s.path.shift();
     return;
@@ -90,6 +99,8 @@ function catchPlayer(state, s, actions) {
   state.score = Math.max(0, state.score - Math.round(200 * state.diff.scoreMul));
   state.shake = 1;
   state.gemCombo = 0;
+  state.combo.count = 0;
+  state.combo.timer = 0;
   spawnBurst(state, state.player.x, state.player.y, '#ef476f', 34, 4);
   spawnFloater(state, state.player.x, state.player.y - 0.6, 'CAUGHT! −1 heart, +15s', '#ff8fab');
   playCatch();

@@ -17,6 +17,20 @@ export const VIEW = {
 
 export const FINAL_DEPTH = 5;
 
+// v2 mechanics tuning: warp-gate pairs, the Lantern Eclipse darkness event,
+// gem combo chains and the Archivist boss who guards the final depth.
+export const WARP = { pairsByDepth: [1, 1, 1, 2, 2], cooldown: 1.6, radius: 0.42 };
+export const ECLIPSE = { firstAt: 38, every: 52, warnFor: 3.2, lastsFor: 9, gemMul: 2 };
+export const COMBO = { window: 6, maxMul: 5 };
+export const MEDALS = [
+  { id: 'first-light', icon: '☀', label: 'First Light', hint: 'Open your first door' },
+  { id: 'gem-chain', icon: '◆', label: 'Gem Chain ×3', hint: 'Chain 3 star-gems in a row' },
+  { id: 'warp-walker', icon: '◎', label: 'Warp Walker', hint: 'Step through a warp gate' },
+  { id: 'eclipse', icon: '☾', label: 'Eclipse Survivor', hint: 'Outlast a Lantern Eclipse' },
+  { id: 'archivist', icon: '♛', label: 'Archivist Bane', hint: 'Stun the Archivist boss' },
+  { id: 'untouchable', icon: '♥', label: 'Untouchable', hint: 'Finish a depth uncaught' },
+];
+
 export const DIFFICULTIES = {
   calm: {
     key: 'calm', label: 'CALM', blurb: 'Fewer wraiths, five hearts',
@@ -38,8 +52,8 @@ export const DEPTHS = [
   {
     name: 'The Fern Reading Room', w: 29, h: 21, doors: 1, sentries: 2, gems: 10, exitWalk: 74,
     palette: {
-      wall: '#1d4a4a', wallTop: '#2e7d74', wallEdge: '#0c2b2e', floor: '#d8c9a3',
-      floorAlt: '#cdbb92', fog: '#07131f', accent: '#ffd166', glow: '#7bf1d3',
+      wall: '#17573a', wallTop: '#2e9e68', wallEdge: '#052e16', floor: '#f3e5bb',
+      floorAlt: '#e7d29b', fog: '#07131f', accent: '#ffd166', glow: '#7bf1d3',
     },
   },
   {

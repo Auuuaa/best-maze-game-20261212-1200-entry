@@ -10,6 +10,38 @@ export function drawHud(ctx, state) {
   drawTopBar(ctx, state);
   drawSidePanel(ctx, state);
   drawBottomHint(ctx, state);
+  drawComboPill(ctx, state);
+}
+
+// Gem-combo flame pill pinned inside the maze corner while a chain is live,
+// with the chain timer draining so the next gem feels urgent.
+function drawComboPill(ctx, state) {
+  if (!state.combo || state.combo.count < 2 || state.mode !== 'playing') return;
+  const mul = Math.min(5, state.combo.count);
+  ctx.save();
+  const x = VIEW.mazeX + 16;
+  const y = VIEW.mazeY + 64;
+  roundRectPath(ctx, x, y, 196, 52, 13);
+  ctx.fillStyle = 'rgba(64,32,2,0.94)';
+  ctx.fill();
+  ctx.strokeStyle = '#ffb703';
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  ctx.fillStyle = '#ffd166';
+  ctx.shadowColor = '#ff8c00';
+  ctx.shadowBlur = 14;
+  ctx.font = '700 26px Georgia, serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`◆ COMBO ×${mul}`, x + 14, y + 20);
+  ctx.shadowBlur = 0;
+  roundRectPath(ctx, x + 14, y + 38, 168, 7, 3.5);
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.fill();
+  roundRectPath(ctx, x + 14, y + 38, 168 * Math.max(0, state.combo.timer / 6), 7, 3.5);
+  ctx.fillStyle = '#ffb703';
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawTopBar(ctx, state) {
@@ -111,7 +143,13 @@ function drawSidePanel(ctx, state) {
   ctx.fillStyle = '#8fb6c9';
   ctx.font = '14px Georgia, serif';
   ctx.fillText(`Seed ${state.seed} · ${state.diff.label} · par ${formatTime(state.par)}`, x + 16, y + 8);
-  ctx.fillText(state.muted ? 'Sound off (M)' : 'Sound on (M) · Pause P', x + 16, y + 29);
+  const eclipseNote = state.eclipse && state.eclipse.phase === 'eclipse'
+    ? `☾ ECLIPSE ${Math.ceil(state.eclipse.timer)}s — gems ×2!`
+    : state.eclipse && state.eclipse.phase === 'warn'
+      ? '☾ Eclipse coming…'
+      : `★ Medals ${state.medals.length}/6 · ◎ warps ${state.warpsUsed}`;
+  ctx.fillStyle = state.eclipse && state.eclipse.phase !== 'calm' ? '#e9d5ff' : '#8fb6c9';
+  ctx.fillText(eclipseNote, x + 16, y + 29);
   ctx.restore();
 }
 
@@ -263,8 +301,8 @@ function drawBottomHint(ctx, state) {
   const tutorial = state.animT < state.tutorialUntil;
   ctx.fillText(
     tutorial
-      ? 'WASD / arrows or click a tile to walk · SHIFT dash · F flare reveals the map · Q frost bell · E mark · reach the EXIT portal'
-      : 'WASD / arrows / click tile — move · SHIFT dash · F flare · Q frost bell · E breadcrumb · P pause · R restart · M mute',
+      ? 'WASD / click tile to walk · SHIFT dash · F flare · Q frost bell · E mark · ◎ warp gates teleport · chain gems for COMBO ×5'
+      : 'WASD / click tile — move · SHIFT dash · F flare · Q frost bell · E mark · ◎ warp · ☾ eclipse = gems ×2 · P pause · R restart · M mute',
     VIEW.width / 2, VIEW.bottomY + 22);
   ctx.restore();
 }

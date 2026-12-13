@@ -101,15 +101,36 @@ export function drawMinimap(ctx, state, x, y, w) {
     ctx.textAlign = 'center';
     ctx.fillText('EXIT', p.x, p.y - Math.max(8, cell * 1.2));
   }
+  for (const gate of state.warpGates || []) {
+    if (!state.explored[gate.y * state.width + gate.x]) continue;
+    const p = plot(gate.x, gate.y);
+    ctx.strokeStyle = gate.hue === 'cyan' ? '#22d3ee' : '#c084fc';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = ctx.strokeStyle;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, Math.max(3.4, cell * 0.55), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
   for (const s of state.sentries) {
     const tx = Math.floor(s.x);
     const ty = Math.floor(s.y);
     if (!state.explored[ty * state.width + tx]) continue;
     const p = plot(s.x - 0.5, s.y - 0.5);
-    ctx.fillStyle = s.mode === 'chase' ? '#ff3355' : '#c084fc';
+    ctx.fillStyle = s.boss ? '#f59e0b' : s.mode === 'chase' ? '#ff3355' : '#c084fc';
+    if (s.boss) {
+      ctx.shadowColor = '#f59e0b';
+      ctx.shadowBlur = 10;
+    }
     ctx.beginPath();
-    ctx.arc(p.x, p.y, Math.max(2.6, cell * 0.42), 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, Math.max(2.6, cell * (s.boss ? 0.75 : 0.42)), 0, Math.PI * 2);
     ctx.fill();
+    ctx.shadowBlur = 0;
   }
   // The keeper: a warm lantern dot with a white heart.
   const pp = plot(state.player.x - 0.5, state.player.y - 0.5);

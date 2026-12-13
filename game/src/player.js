@@ -2,12 +2,14 @@
 // dash, picking up keys and star-gems, opening coloured doors, the three
 // route-changing tools, and stepping through the EXIT portal.
 
-import { KEY_COLORS, TOOLS } from './config.js';
+import { COMBO, ECLIPSE, KEY_COLORS, TOOLS, WARP } from './config.js';
 import {
-  playBump, playDoor, playFlare, playFreezeBell, playGem, playKey, playLocked, playStep,
+  playBump, playDoor, playFlare, playFreezeBell, playGem, playKey, playLocked, playMedal, playStep, playWarp,
 } from './audio.js';
 import { spawnBurst, spawnFloater, spawnMotes } from './particles.js';
-import { doorAt, isPassable, revealFogAround, showMessage, updateExitDistance } from './world.js';
+import {
+  doorAt, eclipseActive, isPassable, revealFogAround, showMessage, unlockMedal, updateExitDistance,
+} from './world.js';
 
 const WALK_SPEED = 4.35; // tiles per second
 const DASH_SPEED = 7.4;
@@ -51,7 +53,8 @@ export function updatePlayer(state, dt, actions) {
   if (p.moving && Math.abs(p.vx) + Math.abs(p.vy) < 0.25) bumpFeedback(state, dx, dy);
 
   countStepsAndTrail(state);
-  revealFogAround(state, Math.floor(p.x), Math.floor(p.y), 4.1);
+  revealFogAround(state, Math.floor(p.x), Math.floor(p.y), eclipseActive(state) ? 2.9 : 4.1);
+  checkWarpGates(state);
   collectPickups(state, actions);
   checkExitPortal(state, actions);
   updateToolTimers(state, dt);
@@ -107,6 +110,7 @@ function tryOpenDoorAhead(state, dirX, dirY) {
     door.open = true;
     door.openAnim = 0.0001;
     state.checkpoint = { x: tx, y: ty };
+    if (unlockMedal(state, 'first-light')) playMedal();
     addScore(state, 150, tx + 0.5, ty + 0.2, `${spec.label} door open +150`);
     spawnBurst(state, tx + 0.5, ty + 0.5, spec.main, 26, 3);
     showMessage(state, `The ${spec.label} door swings open. Checkpoint set.`);
@@ -153,9 +157,17 @@ function collectPickups(state, actions) {
       state.gemsGot += 1;
       state.totalGems += 1;
       state.gemCombo += 1;
-      addScore(state, 100, gem.x + 0.5, gem.y + 0.1, '+100');
-      spawnBurst(state, gem.x + 0.5, gem.y + 0.5, '#8ff7ff', 18, 2.4);
-      playGem(state.gemCombo);
+      // Gem combo: chain gems inside the window and each one pays more,
+      // up to ×5 — and double again while a Lantern Eclipse darkens the maze.
+      state.combo.count += 1;
+      state.combo.timer = COMBO.window;
+      state.combo.best = Math.max(state.combo.best, state.combo.count);
+      const mul = Math.min(COMBO.maxMul, state.combo.count) * (eclipseActive(state) ? ECLIPSE.gemMul : 1);
+      if (state.combo.count >= 3 && unlockMedal(state, 'gem-chain')) playMedal();
+      addScore(state, 100 * mul, gem.x + 0.5, gem.y + 0.1,
+        mul > 1 ? `COMBO ×${mul}  +${100 * mul}` : '+100');
+      spawnBurst(state, gem.x + 0.5, gem.y + 0.5, mul > 1 ? '#ffd166' : '#8ff7ff', 18 + mul * 4, 2.4);
+      playGem(state.combo.count);
     }
   }
   for (const key of state.keys) {
@@ -172,6 +184,36 @@ function collectPickups(state, actions) {
     }
   }
   void actions;
+}
+
+// Warp gates fold the archive: step into the swirl and arrive at its twin
+// across the maze, briefly untouchable, with the map blooming around you.
+function checkWarpGates(state) {
+  if (state.warpCooldown > 0) return;
+  const p = state.player;
+  for (const gate of state.warpGates) {
+    if (Math.hypot(gate.x + 0.5 - p.x, gate.y + 0.5 - p.y) > WARP.radius) continue;
+    const twin = state.warpGates.find((g) => g.pair === gate.pair && g !== gate);
+    if (!twin) return;
+    spawnBurst(state, p.x, p.y, gate.hue === 'cyan' ? '#22d3ee' : '#c084fc', 34, 3.6);
+    p.x = twin.x + 0.5;
+    p.y = twin.y + 0.5;
+    p.lastTileX = twin.x;
+    p.lastTileY = twin.y;
+    p.invuln = Math.max(p.invuln, 1.2);
+    p.trail = [];
+    state.warpCooldown = WARP.cooldown;
+    state.warpsUsed += 1;
+    state.clickTarget = null;
+    revealFogAround(state, twin.x, twin.y, 4.6);
+    spawnBurst(state, p.x, p.y, twin.hue === 'cyan' ? '#22d3ee' : '#c084fc', 34, 3.6);
+    spawnFloater(state, p.x, p.y - 0.7, 'WARP!', '#a5f3fc');
+    showMessage(state, 'The warp gate folds the archive — you arrive at its twin.', 2.2);
+    if (unlockMedal(state, 'warp-walker')) playMedal();
+    playWarp();
+    updateExitDistance(state);
+    return;
+  }
 }
 
 function checkExitPortal(state, actions) {
@@ -201,8 +243,9 @@ export function useFlare(state) {
   let stunned = 0;
   for (const s of state.sentries) {
     if (Math.hypot(s.x - state.player.x, s.y - state.player.y) < 7) {
-      s.stun = Math.max(s.stun, 2.6);
+      s.stun = Math.max(s.stun, s.boss ? 3.6 : 2.6);
       stunned += 1;
+      if (s.boss && unlockMedal(state, 'archivist')) playMedal();
     }
   }
   spawnBurst(state, state.player.x, state.player.y, '#ffd166', 42, 5.5);
@@ -215,7 +258,10 @@ export function useFreezeBell(state) {
   if (tools.freezeCd > 0 || state.mode !== 'playing') return;
   tools.freezeCd = TOOLS.freeze.cooldown;
   tools.freezeFx = 4;
-  for (const s of state.sentries) s.stun = Math.max(s.stun, 4);
+  for (const s of state.sentries) {
+    s.stun = Math.max(s.stun, s.boss ? 2.2 : 4);
+    if (s.boss && unlockMedal(state, 'archivist')) playMedal();
+  }
   spawnBurst(state, state.player.x, state.player.y, '#bfe9ff', 36, 4.5);
   showMessage(state, 'The frost bell tolls — every wraith freezes for 4 seconds.');
   playFreezeBell();
@@ -239,6 +285,11 @@ export function dropBreadcrumbMark(state) {
 
 function updateToolTimers(state, dt) {
   const tools = state.tools;
+  state.warpCooldown = Math.max(0, state.warpCooldown - dt);
+  if (state.combo.timer > 0) {
+    state.combo.timer -= dt;
+    if (state.combo.timer <= 0) state.combo.count = 0;
+  }
   tools.flareCd = Math.max(0, tools.flareCd - dt);
   tools.freezeCd = Math.max(0, tools.freezeCd - dt);
   tools.flareFx = Math.max(0, tools.flareFx - dt * 0.8);

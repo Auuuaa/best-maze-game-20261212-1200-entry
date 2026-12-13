@@ -2,9 +2,10 @@
 // menu → playing → depth clear → … → victory / game over, with pause,
 // restart, difficulty choice, best-run storage and screenshot shot modes.
 
-import { DEPTHS, FINAL_DEPTH, VIEW } from './config.js';
+import { DEPTHS, ECLIPSE, FINAL_DEPTH, VIEW } from './config.js';
 import {
-  ensureAudio, playClick, playDepthClear, playGameOver, playVictory, setMuted, updateAmbience,
+  ensureAudio, playClick, playDepthClear, playEclipseEnd, playEclipseWarn, playGameOver,
+  playMedal, playVictory, setMuted, updateAmbience,
 } from './audio.js';
 import { drawHud } from './hud.js';
 import { attachInput, clickNeighbourTile } from './input.js';
@@ -16,7 +17,9 @@ import {
 } from './screens.js';
 import { updateSentries } from './sentries.js';
 import { applyShotMode } from './shots.js';
-import { buildDepth, createRunState, followCamera, showMessage, snapCameraToPlayer } from './world.js';
+import {
+  buildDepth, createRunState, followCamera, showMessage, snapCameraToPlayer, unlockMedal,
+} from './world.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -111,6 +114,7 @@ function startRun() {
 function beginDepth(depth) {
   buildDepth(state, depth);
   state.mode = 'playing';
+  state.depthBannerUntil = state.animT + 3.2;
   state.tutorialUntil = state.animT + (depth === 1 ? 14 : 5);
   state.scoreAtDepthStart = state.score;
   state.heartsAtDepthStart = state.hearts;
@@ -136,6 +140,7 @@ function completeDepth() {
   const gemBonus = state.gemsGot === state.gemsTotal
     ? Math.round(400 * state.diff.scoreMul) : 0;
   state.score += timeBonus + gemBonus;
+  if (state.catches === state.catchesAtDepthStart && unlockMedal(state, 'untouchable')) playMedal();
   spawnBurst(state, state.exit.x + 0.5, state.exit.y + 0.5, '#a7f3c9', 60, 5);
   spawnBurst(state, state.exit.x + 0.5, state.exit.y + 0.5, '#ffd166', 40, 3.6);
   state.clearStats = {
@@ -148,6 +153,10 @@ function completeDepth() {
     bonus: timeBonus + gemBonus,
     nextName: state.depth < FINAL_DEPTH ? DEPTHS[state.depth].name : null,
     stars: rateRun(),
+    medals: [...state.medals],
+    comboBest: state.combo.best,
+    warpsUsed: state.warpsUsed,
+    eclipsesSurvived: state.eclipse.survived,
   };
   if (state.depth >= FINAL_DEPTH) {
     state.mode = 'victory';
@@ -197,6 +206,34 @@ function saveBestRun() {
   }
 }
 
+// The Lantern Eclipse: every so often the archive's lamps gutter out.
+// A warning toll, then nine seconds of near-dark where wraiths hunt faster
+// and keener — but star-gems pay double for keepers brave enough to gather.
+function updateEclipse(dt) {
+  const e = state.eclipse;
+  e.timer -= dt;
+  if (e.timer > 0) return;
+  if (e.phase === 'calm') {
+    e.phase = 'warn';
+    e.timer = ECLIPSE.warnFor;
+    showMessage(state, '☾ The lamps gutter… a Lantern Eclipse is coming!', 3.2);
+    playEclipseWarn();
+  } else if (e.phase === 'warn') {
+    e.phase = 'eclipse';
+    e.timer = ECLIPSE.lastsFor;
+    state.shake = Math.max(state.shake, 0.45);
+    showMessage(state, '☾ LANTERN ECLIPSE — wraiths hunt faster, gems pay DOUBLE!', 3.4);
+    playEclipseWarn();
+  } else {
+    e.phase = 'calm';
+    e.timer = ECLIPSE.every;
+    e.survived += 1;
+    showMessage(state, '☀ The lamps relight. You outlasted the eclipse.', 2.8);
+    playEclipseEnd();
+    if (unlockMedal(state, 'eclipse')) playMedal();
+  }
+}
+
 function update(dt) {
   state.animT += dt;
   if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 2.4);
@@ -204,6 +241,7 @@ function update(dt) {
   if (state.mode !== 'playing' || state.shotFrozen) return;
   state.time += dt;
   state.runTime += dt;
+  updateEclipse(dt);
   updatePlayer(state, dt, actions);
   if (state.mode === 'playing') updateSentries(state, dt, actions);
   followCamera(state, dt);

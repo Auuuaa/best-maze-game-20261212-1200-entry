@@ -2,7 +2,7 @@
 // per-depth clear card, final victory with star rating and the fully charted
 // map, and game over. Buttons register themselves for mouse clicks.
 
-import { DIFFICULTIES, FINAL_DEPTH, VIEW, formatScore, formatTime } from './config.js';
+import { DIFFICULTIES, FINAL_DEPTH, MEDALS, VIEW, formatScore, formatTime } from './config.js';
 import { drawHeart } from './hud.js';
 import { drawMinimap } from './minimap.js';
 import { drawPanel, roundRectPath } from './render.js';
@@ -74,6 +74,35 @@ function drawMenuBackdropMaze(ctx, state) {
   ctx.restore();
 }
 
+function drawFeatureChips(ctx, chips) {
+  const widths = chips.map((c) => (c.label.length > 14 ? 272 : 198));
+  const total = widths.reduce((a, b) => a + b, 0) + (chips.length - 1) * 14;
+  let x = 640 - total / 2;
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  chips.forEach((chip, i) => {
+    const w = widths[i];
+    roundRectPath(ctx, x, 332, w, 36, 18);
+    ctx.fillStyle = 'rgba(8,20,36,0.92)';
+    ctx.fill();
+    ctx.strokeStyle = chip.color;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.fillStyle = chip.color;
+    ctx.shadowColor = chip.color;
+    ctx.shadowBlur = 9;
+    ctx.font = '700 19px Georgia, serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(chip.icon, x + 16, 351);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 15.5px Georgia, serif';
+    ctx.fillText(chip.label, x + 44, 351);
+    x += w + 14;
+  });
+  ctx.restore();
+}
+
 export function drawMenuScreen(ctx, state) {
   state.buttons = [];
   drawMenuBackdropMaze(ctx, state);
@@ -113,15 +142,24 @@ export function drawMenuScreen(ctx, state) {
   ctx.fillText('and one glowing EXIT portal, timed and counted, every run.', 640, 318);
   ctx.restore();
 
+  // v2 feature chips: the new mechanics, named up front.
+  const chips = [
+    { icon: '◎', label: 'WARP GATES', color: '#22d3ee' },
+    { icon: '☾', label: 'LANTERN ECLIPSE', color: '#c4b5fd' },
+    { icon: '◆', label: 'GEM COMBO ×5', color: '#ffd166' },
+    { icon: '♛', label: 'BOSS: THE ARCHIVIST', color: '#f59e0b' },
+  ];
+  drawFeatureChips(ctx, chips);
+
   // Difficulty cards.
   const keys = Object.keys(DIFFICULTIES);
   keys.forEach((key, i) => {
     const diff = DIFFICULTIES[key];
-    drawButton(ctx, state, `difficulty:${key}`, 262 + i * 258, 352, 238, 76, diff.label, {
+    drawButton(ctx, state, `difficulty:${key}`, 262 + i * 258, 382, 238, 70, diff.label, {
       sub: diff.blurb, selected: state.difficultyKey === key, fontSize: 23,
     });
   });
-  drawButton(ctx, state, 'start', 470, 452, 340, 68, '▶  ENTER THE ARCHIVE', { primary: true, fontSize: 24 });
+  drawButton(ctx, state, 'start', 470, 464, 340, 64, '▶  ENTER THE ARCHIVE', { primary: true, fontSize: 24 });
 
   // How to play + best runs, two columns.
   drawPanel(ctx, 150, 548, 560, 196, 'rgba(8,20,36,0.9)');
@@ -136,10 +174,10 @@ export function drawMenuScreen(ctx, state) {
   ctx.font = '17px Georgia, serif';
   const lines = [
     'Move — WASD / arrows, or click a tile',
-    'SHIFT dash · F lantern flare · Q frost bell · E mark',
-    'Find each coloured key, open its door,',
-    'dodge the wraiths, reach the EXIT portal.',
-    'The map fills as you explore. P pauses.',
+    'SHIFT dash · F flare · Q frost bell · E mark',
+    '◎ Warp gates teleport across the maze.',
+    '◆ Chain gems fast for COMBO ×5; ☾ eclipses',
+    'darken the maze but gems pay double. P pauses.',
   ];
   lines.forEach((line, i) => ctx.fillText(line, 176, 610 + i * 27));
   ctx.fillStyle = '#ffe9a8';
@@ -195,20 +233,36 @@ function statRows(ctx, rows, x, y, w) {
 export function drawPauseScreen(ctx, state) {
   state.buttons = [];
   dimBehind(ctx);
-  drawPanel(ctx, 440, 220, 400, 360, 'rgba(8,20,36,0.96)');
+  drawPanel(ctx, 365, 130, 550, 540, 'rgba(8,20,36,0.97)');
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fff3cf';
   ctx.font = '700 46px Georgia, serif';
-  ctx.fillText('PAUSED', 640, 282);
+  ctx.fillText('PAUSED', 640, 182);
   ctx.fillStyle = '#bfe3ee';
   ctx.font = 'italic 18px Georgia, serif';
-  ctx.fillText('The lantern waits, patient as moss.', 640, 326);
+  ctx.fillText('The lantern waits, patient as moss.', 640, 222);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffe9a8';
+  ctx.font = '700 16px Georgia, serif';
+  ctx.fillText('HOW TO PLAY', 405, 258);
+  ctx.fillStyle = '#e6f2f7';
+  ctx.font = '16.5px Georgia, serif';
+  const help = [
+    'WASD / arrows / click tile — move · SHIFT — dash',
+    'F — lantern flare (reveal + stun) · Q — frost bell',
+    'E — breadcrumb mark · R — restart depth · M — mute',
+    '◎ Warp gates: step in, arrive at the twin gate.',
+    '◆ Gem combo: chain gems within 6s for up to ×5.',
+    '☾ Lantern Eclipse: darkness, faster wraiths, gems ×2.',
+    '♛ Depth 5: THE ARCHIVIST boss guards the EXIT.',
+  ];
+  help.forEach((line, i) => ctx.fillText(line, 405, 288 + i * 27));
   ctx.restore();
-  drawButton(ctx, state, 'resume', 520, 362, 240, 56, 'RESUME', { primary: true });
-  drawButton(ctx, state, 'restart', 520, 432, 240, 56, 'RESTART DEPTH');
-  drawButton(ctx, state, 'menu', 520, 502, 240, 56, 'TITLE MENU');
+  drawButton(ctx, state, 'resume', 520, 486, 240, 50, 'RESUME', { primary: true });
+  drawButton(ctx, state, 'restart', 405, 548, 235, 50, 'RESTART DEPTH');
+  drawButton(ctx, state, 'menu', 655, 548, 235, 50, 'TITLE MENU');
 }
 
 export function drawDepthClearScreen(ctx, state) {
@@ -232,17 +286,18 @@ export function drawDepthClearScreen(ctx, state) {
   statRows(ctx, [
     ['Time', `${formatTime(c.time || 0)}  (par ${formatTime(c.par || 0)})`],
     ['Steps counted', String(c.steps || 0)],
-    ['Star-gems', `${c.gemsGot || 0}/${c.gemsTotal || 0}`],
+    ['Star-gems · best combo', `${c.gemsGot || 0}/${c.gemsTotal || 0} · ×${Math.min(5, Math.max(1, c.comboBest || 1))}`],
+    ['Medals earned', `${(c.medals || []).length}/6`],
     ['Time bonus', `+${formatScore(c.bonus || 0)}`],
     ['Score so far', formatScore(state.score)],
-  ], 450, 302, 380);
+  ], 450, 288, 380);
   ctx.save();
   ctx.textAlign = 'center';
   for (let i = 0; i < state.maxHearts; i++) {
-    drawHeart(ctx, 640 - (state.maxHearts - 1) * 17 + i * 34, 522, 13, i < state.hearts);
+    drawHeart(ctx, 640 - (state.maxHearts - 1) * 17 + i * 34, 532, 13, i < state.hearts);
   }
   ctx.restore();
-  drawButton(ctx, state, 'next', 490, 556, 300, 62, `DESCEND TO DEPTH ${(c.depth || 1) + 1} ▼`, { primary: true, fontSize: 21 });
+  drawButton(ctx, state, 'next', 490, 562, 300, 62, `DESCEND TO DEPTH ${(c.depth || 1) + 1} ▼`, { primary: true, fontSize: 21 });
 }
 
 export function drawVictoryScreen(ctx, state) {
@@ -279,10 +334,12 @@ export function drawVictoryScreen(ctx, state) {
     ['Final score', formatScore(state.score)],
     ['Total time', formatTime(state.runTime)],
     ['Total steps', String(state.totalSteps)],
-    ['Star-gems gathered', String(state.totalGems)],
+    ['Star-gems · best combo', `${state.totalGems} · ×${Math.min(5, Math.max(1, state.combo.best))}`],
+    ['Warps · eclipses survived', `${state.warpsUsed} · ${state.eclipse.survived}`],
     ['Times caught', String(state.catches)],
     ['Difficulty · seed', `${state.diff.label} · ${state.seed}`],
-  ], 196, 312, 400);
+  ], 196, 304, 400);
+  drawMedalsRow(ctx, state, 196, 592);
   // The fully charted final map, proof of the whole journey.
   ctx.save();
   ctx.fillStyle = '#ffe9a8';
@@ -293,6 +350,37 @@ export function drawVictoryScreen(ctx, state) {
   drawMinimap(ctx, state, 656, 304, 400);
   drawButton(ctx, state, 'again', 236, 636, 300, 62, '↻  NEW RUN', { primary: true, fontSize: 22 });
   drawButton(ctx, state, 'menu', 656, 636, 300, 62, 'TITLE MENU');
+}
+
+// The six run medals, lit gold when earned, ghosted with their hint absent.
+function drawMedalsRow(ctx, state, x, y) {
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffe9a8';
+  ctx.font = '700 14px Georgia, serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(`MEDALS  ${state.medals.length}/6`, x, y - 24);
+  MEDALS.forEach((medal, i) => {
+    const earned = state.medals.includes(medal.id);
+    const cx = x + 30 + i * 66;
+    ctx.beginPath();
+    ctx.arc(cx, y + 6, 24, 0, Math.PI * 2);
+    ctx.fillStyle = earned ? 'rgba(120,80,4,0.95)' : 'rgba(16,30,48,0.9)';
+    ctx.fill();
+    ctx.strokeStyle = earned ? '#ffd166' : 'rgba(120,150,170,0.4)';
+    ctx.lineWidth = earned ? 2.4 : 1.2;
+    if (earned) {
+      ctx.shadowColor = '#ffd166';
+      ctx.shadowBlur = 12;
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = earned ? '#ffe9a8' : 'rgba(150,175,195,0.55)';
+    ctx.font = '700 24px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(medal.icon, cx, y + 7);
+  });
+  ctx.restore();
 }
 
 export function drawGameOverScreen(ctx, state) {
